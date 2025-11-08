@@ -1,0 +1,74 @@
+from telegram import Update
+from telegram.ext import Application, CommandHandler, MessageHandler, filters, ContextTypes
+
+# Ваш ID администратора
+ADMIN_ID = 7987362417
+
+# Храним, кому отвечать
+user_reply_to = {}
+
+# Команда /message — обычное сообщение
+async def message_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user_id = update.effective_user.id
+    text = " ".join(context.args) if context.args else "Пустое сообщение"
+
+    if not text or text == "Пустое сообщение":
+        await update.message.reply_text("Напишите текст после команды. Пример: /message Привет!")
+        return
+
+    await context.bot.forward_message(chat_id=ADMIN_ID, from_chat_id=user_id, message_id=update.message.message_id)
+    await context.bot.send_message(chat_id=ADMIN_ID, text=f"📩 Сообщение от {user_id}:\n{text}")
+    user_reply_to[ADMIN_ID] = user_id
+    await update.message.reply_text("✅ Сообщение отправлено админу.")
+
+# Команда /urgent — срочное сообщение
+async def urgent_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user_id = update.effective_user.id
+    text = " ".join(context.args) if context.args else "Пустое сообщение"
+
+    if not text or text == "Пустое сообщение":
+        await update.message.reply_text("Напишите текст после команды. Пример: /urgent Срочно! Нужна помощь!")
+        return
+
+    await context.bot.forward_message(chat_id=ADMIN_ID, from_chat_id=user_id, message_id=update.message.message_id)
+    await context.bot.send_message(chat_id=ADMIN_ID, text=f"⚠️ СРОЧНО от {user_id}:\n{text}")
+    user_reply_to[ADMIN_ID] = user_id
+    await update.message.reply_text("🚨 Срочное сообщение отправлено админу! Ждите ответа.")
+
+# Обработка обычных сообщений (если не используются команды)
+async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user_id = update.effective_user.id
+    text = update.message.text
+
+    # Если админ отвечает — пересылаем пользователю
+    if user_id == ADMIN_ID:
+        if user_id in user_reply_to:
+            target_id = user_reply_to[user_id]
+            await context.bot.send_message(chat_id=target_id, text=text)
+            await update.message.reply_text(f"✅ Отправлено пользователю {target_id}")
+        else:
+            await update.message.reply_text("Сначала получите сообщение от пользователя, чтобы ответить ему.")
+        return
+
+    # Если обычный пользователь пишет без команды — просим использовать /message или /urgent
+    await update.message.reply_text(
+        "👋 Привет! Чтобы связаться с админом, используйте:\n"
+        "/message — обычное сообщение\n"
+        "/urgent — срочное сообщение (получит уведомление с восклицательным знаком)"
+    )
+
+def main():
+    app = Application.builder().token("8240879931:AAFQhM0j64jlt42qDdr2wcE_PH3uGcwHdVw").build()
+
+    # Добавляем команды
+    app.add_handler(CommandHandler("message", message_command))
+    app.add_handler(CommandHandler("urgent", urgent_command))
+
+    # Обработка обычных сообщений
+    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message))
+
+    print("Бот запущен... (с режимами /message и /urgent)")
+    app.run_polling()
+
+if __name__ == '__main__':
+    main()
